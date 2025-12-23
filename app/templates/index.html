@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block extra_css %}
+<style>
+    .video-container {
+        position: relative;
+        background: #000;
+        border-radius: 8px;
+        overflow: hidden;
+        margin-bottom: 20px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    }
+
+    .video-feed {
+        width: 100%;
+        height: auto;
+        display: block;
+    }
+
+    .video-overlay {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        background: rgba(0, 0, 0, 0.7);
+        color: white;
+        padding: 5px 10px;
+        border-radius: 4px;
+        font-size: 0.9em;
+    }
+
+    .video-controls {
+        background: rgba(0, 0, 0, 0.8);
+        padding: 10px;
+        border-bottom-left-radius: 8px;
+        border-bottom-right-radius: 8px;
+    }
+
+    .control-btn {
+        margin-right: 10px;
+        padding: 5px 15px;
+        border-radius: 4px;
+        border: none;
+        background: #007bff;
+        color: white;
+        cursor: pointer;
+        transition: background 0.3s;
+    }
+
+    .control-btn:hover {
+        background: #0056b3;
+    }
+
+    .control-btn.active {
+        background: #28a745;
+    }
+
+    .stats-card {
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        margin-bottom: 15px;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-md-9">
+            <div class="video-container">
+                <img src="{{ url_for('main.video_feed') }}?t={{ range(1, 100000) | random }}" class="video-feed" id="video-feed" alt="Live Feed">
+                <div class="video-overlay">
+                    <span id="status">Status: Connected</span> |
+                    <span id="fps">FPS: --</span>
+                </div>
+                <div class="video-controls">
+                    <button class="control-btn" id="toggle-detection">
+                        <i class="fas fa-eye"></i> Detection
+                    </button>
+                    <button class="control-btn" id="toggle-tracking">
+                        <i class="fas fa-crosshairs"></i> Tracking
+                    </button>
+                    <button class="control-btn" id="capture-snapshot">
+                        <i class="fas fa-camera"></i> Snapshot
+                    </button>
+                    <button class="control-btn" id="fullscreen">
+                        <i class="fas fa-expand"></i> Fullscreen
+                    </button>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stats-card">
+                <h5>Statistics</h5>
+                <div class="row">
+                    <div class="col-6">
+                        <p class="mb-1">Total Detections</p>
+                        <h3 id="total-detections">{{ stats.total_detections }}</h3>
+                    </div>
+                    <div class="col-6">
+                        <p class="mb-1">Today's Detections</p>
+                        <h3 id="today-detections">{{ stats.today_detections }}</h3>
+                    </div>
+                </div>
+            </div>
+            <div class="stats-card">
+                <h5>Recent Detections</h5>
+                <div class="detection-list" id="detection-list">
+                    {% for detection in recent_detections %}
+                    <div class="detection-item">
+                        <small class="text-muted">{{ detection.timestamp.strftime('%H:%M:%S') }}</small>
+                        <p class="mb-0">{{ detection.object_type }} ({{ "%.1f"|format(detection.confidence * 100) }}%)</p>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Handle fullscreen
+    document.getElementById('fullscreen').addEventListener('click', function() {
+        const videoFeed = document.getElementById('video-feed');
+        if (videoFeed.requestFullscreen) {
+            videoFeed.requestFullscreen();
+        }
+    });
+
+    // Toggle detection
+    document.getElementById('toggle-detection').addEventListener('click', function() {
+        this.classList.toggle('active');
+        socket.emit('toggle_detection');
+    });
+
+    // Toggle tracking
+    document.getElementById('toggle-tracking').addEventListener('click', function() {
+        this.classList.toggle('active');
+        socket.emit('toggle_tracking');
+    });
+
+    // Capture snapshot
+    document.getElementById('capture-snapshot').addEventListener('click', function() {
+        socket.emit('capture_snapshot');
+    });
+
+    // Socket.IO event handlers
+    socket.on('status', function(data) {
+        document.getElementById('status').textContent = 'Status: ' + data.message;
+    });
+
+    socket.on('fps_update', function(data) {
+        document.getElementById('fps').textContent = 'FPS: ' + data.fps.toFixed(1);
+    });
+
+    socket.on('detection_alert', function(data) {
+        // Update detection list
+        const list = document.getElementById('detection-list');
+        const item = document.createElement('div');
+        item.className = 'detection-item';
+        item.innerHTML = `
+            <small class="text-muted">${new Date().toLocaleTimeString()}</small>
+            <p class="mb-0">${data.object_type} (${(data.confidence * 100).toFixed(1)}%)</p>
+        `;
+        list.insertBefore(item, list.firstChild);
+
+        // Update statistics
+        document.getElementById('total-detections').textContent = 
+            (parseInt(document.getElementById('total-detections').textContent) + 1).toString();
+        document.getElementById('today-detections').textContent = 
+            (parseInt(document.getElementById('today-detections').textContent) + 1).toString();
+    });
+</script>
+{% endblock %} 

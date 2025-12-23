@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block extra_css %}
+<style>
+    .stats-card {
+        transition: all 0.3s ease;
+    }
+    .stats-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+    .detection-card {
+        height: calc(100vh - 250px);
+        overflow: hidden;
+    }
+    .camera-container {
+        position: relative;
+        background: #000;
+        border-radius: 5px;
+        overflow: hidden;
+    }
+    .camera-overlay {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        background: rgba(0,0,0,0.7);
+        color: white;
+        padding: 5px 10px;
+        border-radius: 3px;
+        font-size: 0.9em;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card stats-card">
+            <div class="card-body text-center">
+                <h5 class="card-title">Total Detections</h5>
+                <h2 class="mb-0" id="total-detections">{{ stats.total_detections }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stats-card">
+            <div class="card-body text-center">
+                <h5 class="card-title">Today's Detections</h5>
+                <h2 class="mb-0" id="today-detections">{{ stats.today_detections }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stats-card">
+            <div class="card-body text-center">
+                <h5 class="card-title">Active Cameras</h5>
+                <h2 class="mb-0" id="active-cameras">{{ stats.active_cameras }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stats-card">
+            <div class="card-body text-center">
+                <h5 class="card-title">System Status</h5>
+                <h2 class="mb-0" id="system-status">
+                    <i class="fas fa-circle text-success"></i>
+                    <span class="h4">Online</span>
+                </h2>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card detection-card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Live Camera Feed</h5>
+                <div class="btn-group">
+                    <button class="btn btn-sm btn-outline-primary" id="toggle-detection">
+                        <i class="fas fa-eye"></i> Detection
+                    </button>
+                    <button class="btn btn-sm btn-outline-primary" id="toggle-tracking">
+                        <i class="fas fa-crosshairs"></i> Tracking
+                    </button>
+                    <button class="btn btn-sm btn-outline-primary" id="capture-snapshot">
+                        <i class="fas fa-camera"></i> Snapshot
+                    </button>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div class="camera-container">
+                    <img src="{{ url_for('video_feed') }}" class="camera-feed w-100" id="camera-feed">
+                    <div class="camera-overlay">
+                        <span id="fps">FPS: 0</span> |
+                        <span id="resolution">Resolution: 0x0</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card detection-card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Recent Detections</h5>
+                <button class="btn btn-sm btn-outline-secondary" id="clear-detections">
+                    <i class="fas fa-trash"></i> Clear
+                </button>
+            </div>
+            <div class="card-body p-0">
+                <div class="list-group list-group-flush detection-list" id="detection-list">
+                    {% for detection in recent_detections %}
+                    <div class="list-group-item">
+                        <div class="d-flex w-100 justify-content-between">
+                            <h5 class="mb-1">{{ detection.object_type }}</h5>
+                            <small>{{ detection.timestamp }}</small>
+                        </div>
+                        <p class="mb-1">Confidence: {{ detection.confidence }}%</p>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Toggle detection overlay
+    document.getElementById('toggle-detection').addEventListener('click', function() {
+        socket.emit('toggle_detection');
+        this.classList.toggle('active');
+    });
+
+    // Toggle object tracking
+    document.getElementById('toggle-tracking').addEventListener('click', function() {
+        socket.emit('toggle_tracking');
+        this.classList.toggle('active');
+    });
+
+    // Capture snapshot
+    document.getElementById('capture-snapshot').addEventListener('click', function() {
+        socket.emit('capture_snapshot');
+    });
+
+    // Clear detections list
+    document.getElementById('clear-detections').addEventListener('click', function() {
+        const detectionList = document.getElementById('detection-list');
+        while (detectionList.firstChild) {
+            detectionList.removeChild(detectionList.firstChild);
+        }
+    });
+
+    // Update FPS counter
+    socket.on('fps_update', (data) => {
+        document.getElementById('fps').textContent = `FPS: ${data.fps}`;
+    });
+
+    // Update system status
+    socket.on('system_status', (data) => {
+        const statusIcon = document.querySelector('#system-status i');
+        const statusText = document.querySelector('#system-status span');
+        
+        if (data.status === 'online') {
+            statusIcon.className = 'fas fa-circle text-success';
+            statusText.textContent = 'Online';
+        } else {
+            statusIcon.className = 'fas fa-circle text-danger';
+            statusText.textContent = 'Offline';
+        }
+    });
+
+    // Update statistics
+    socket.on('stats_update', (data) => {
+        document.getElementById('total-detections').textContent = data.total_detections;
+        document.getElementById('today-detections').textContent = data.today_detections;
+        document.getElementById('active-cameras').textContent = data.active_cameras;
+    });
+</script>
+{% endblock %} 

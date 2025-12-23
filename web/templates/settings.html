@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">Camera Settings</h5>
+            </div>
+            <div class="card-body">
+                <form id="camera-settings-form">
+                    <div class="mb-3">
+                        <label class="form-label">Camera Source</label>
+                        <select class="form-select" id="camera-source" name="camera_source">
+                            {% for source in camera_sources %}
+                            <option value="{{ source.id }}" {% if source.id == current_source %}selected{% endif %}>
+                                {{ source.name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Resolution</label>
+                        <select class="form-select" id="resolution" name="resolution">
+                            <option value="640x480" {% if resolution == "640x480" %}selected{% endif %}>640x480</option>
+                            <option value="1280x720" {% if resolution == "1280x720" %}selected{% endif %}>1280x720</option>
+                            <option value="1920x1080" {% if resolution == "1920x1080" %}selected{% endif %}>1920x1080</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Frame Rate (FPS)</label>
+                        <input type="range" class="form-range" id="fps" name="fps" min="1" max="60" 
+                               value="{{ fps }}" oninput="fpsValue.textContent = this.value">
+                        <div class="text-muted">Current: <span id="fpsValue">{{ fps }}</span> FPS</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Detection Confidence Threshold</label>
+                        <input type="range" class="form-range" id="confidence" name="confidence" 
+                               min="0" max="100" step="5" value="{{ confidence }}"
+                               oninput="confidenceValue.textContent = this.value">
+                        <div class="text-muted">Current: <span id="confidenceValue">{{ confidence }}</span>%</div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save Camera Settings</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">Notification Settings</h5>
+            </div>
+            <div class="card-body">
+                <form id="notification-settings-form">
+                    <div class="mb-3">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="enable-notifications" 
+                                   name="enable_notifications" {% if notifications_enabled %}checked{% endif %}>
+                            <label class="form-check-label" for="enable-notifications">
+                                Enable Desktop Notifications
+                            </label>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="enable-sound" 
+                                   name="enable_sound" {% if sound_enabled %}checked{% endif %}>
+                            <label class="form-check-label" for="enable-sound">
+                                Enable Sound Alerts
+                            </label>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Minimum Detection Confidence for Alerts</label>
+                        <input type="range" class="form-range" id="alert-confidence" name="alert_confidence" 
+                               min="0" max="100" step="5" value="{{ alert_confidence }}"
+                               oninput="alertConfidenceValue.textContent = this.value">
+                        <div class="text-muted">Current: <span id="alertConfidenceValue">{{ alert_confidence }}</span>%</div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save Notification Settings</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">System Settings</h5>
+            </div>
+            <div class="card-body">
+                <form id="system-settings-form">
+                    <div class="mb-3">
+                        <label class="form-label">Detection Model</label>
+                        <select class="form-select" id="model" name="model">
+                            {% for model in available_models %}
+                            <option value="{{ model.id }}" {% if model.id == current_model %}selected{% endif %}>
+                                {{ model.name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Storage Location</label>
+                        <input type="text" class="form-control" id="storage-path" name="storage_path" 
+                               value="{{ storage_path }}">
+                    </div>
+                    <div class="mb-3">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="enable-logging" 
+                                   name="enable_logging" {% if logging_enabled %}checked{% endif %}>
+                            <label class="form-check-label" for="enable-logging">
+                                Enable Debug Logging
+                            </label>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save System Settings</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Camera Settings Form
+    document.getElementById('camera-settings-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const formData = new FormData(this);
+        const settings = Object.fromEntries(formData.entries());
+        socket.emit('update_camera_settings', settings);
+    });
+
+    // Notification Settings Form
+    document.getElementById('notification-settings-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const formData = new FormData(this);
+        const settings = Object.fromEntries(formData.entries());
+        socket.emit('update_notification_settings', settings);
+    });
+
+    // System Settings Form
+    document.getElementById('system-settings-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const formData = new FormData(this);
+        const settings = Object.fromEntries(formData.entries());
+        socket.emit('update_system_settings', settings);
+    });
+
+    // Handle settings update responses
+    socket.on('settings_updated', (data) => {
+        const alert = document.createElement('div');
+        alert.className = `alert alert-${data.success ? 'success' : 'danger'} alert-dismissible fade show`;
+        alert.innerHTML = `
+            ${data.message}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        `;
+        document.querySelector('.container').insertBefore(alert, document.querySelector('.row'));
+        
+        if (data.success) {
+            setTimeout(() => {
+                alert.remove();
+            }, 3000);
+        }
+    });
+</script>
+{% endblock %} 

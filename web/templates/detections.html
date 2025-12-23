@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+
+{% block title %}Detection Gallery{% endblock %}
+
+{% block extra_css %}
+<style>
+    .detection-card {
+        transition: all 0.3s ease;
+    }
+    .detection-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+    .detection-image {
+        width: 100%;
+        height: 200px;
+        object-fit: cover;
+        border-radius: 4px;
+    }
+    .filter-section {
+        background: #f8f9fa;
+        padding: 15px;
+        border-radius: 5px;
+        margin-bottom: 20px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="row mb-4">
+        <div class="col">
+            <h2>Detection Gallery</h2>
+            <p class="text-muted">View all detected objects from surveillance</p>
+        </div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col">
+            <div class="filter-section">
+                <form method="GET" class="row g-3">
+                    <div class="col-md-3">
+                        <label class="form-label">Object Type</label>
+                        <select name="object_type" class="form-select">
+                            <option value="">All Types</option>
+                            {% for type in object_types %}
+                            <option value="{{ type }}" {% if type == selected_type %}selected{% endif %}>
+                                {{ type }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Date Range</label>
+                        <input type="date" name="date" class="form-control" value="{{ selected_date }}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Min Confidence</label>
+                        <input type="range" name="confidence" class="form-range" min="0" max="100" 
+                               value="{{ min_confidence }}" oninput="confidenceValue.textContent = this.value">
+                        <div class="text-muted">Min: <span id="confidenceValue">{{ min_confidence }}</span>%</div>
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <button type="submit" class="btn btn-primary">Apply Filters</button>
+                        <a href="{{ url_for('detections') }}" class="btn btn-outline-secondary ms-2">Clear</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        {% for detection in detections %}
+        <div class="col-md-4 mb-4">
+            <div class="card detection-card">
+                <img src="{{ url_for('static', filename=detection.image_path) }}" 
+                     class="detection-image" alt="{{ detection.object_type }}">
+                <div class="card-body">
+                    <h5 class="card-title">{{ detection.object_type }}</h5>
+                    <p class="card-text">
+                        Confidence: {{ "%.2f"|format(detection.confidence * 100) }}%<br>
+                        Time: {{ detection.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}
+                    </p>
+                    <button class="btn btn-sm btn-primary" onclick="showDetails('{{ detection.id }}')">
+                        View Details
+                    </button>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="col">
+            <div class="alert alert-info">
+                No detections found matching the current filters.
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if detections.pages > 1 %}
+    <div class="row mt-4">
+        <div class="col">
+            <nav>
+                <ul class="pagination justify-content-center">
+                    {% if detections.has_prev %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('detections', page=detections.prev_num, **request.args) }}">
+                            Previous
+                        </a>
+                    </li>
+                    {% endif %}
+                    
+                    {% for page in detections.iter_pages() %}
+                        {% if page %}
+                        <li class="page-item {% if page == detections.page %}active{% endif %}">
+                            <a class="page-link" href="{{ url_for('detections', page=page, **request.args) }}">
+                                {{ page }}
+                            </a>
+                        </li>
+                        {% else %}
+                        <li class="page-item disabled">
+                            <span class="page-link">...</span>
+                        </li>
+                        {% endif %}
+                    {% endfor %}
+                    
+                    {% if detections.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('detections', page=detections.next_num, **request.args) }}">
+                            Next
+                        </a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Detection Details Modal -->
+<div class="modal fade" id="detectionModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Detection Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="detectionDetails">
+                Loading...
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function showDetails(detectionId) {
+        const modal = new bootstrap.Modal(document.getElementById('detectionModal'));
+        const detailsContainer = document.getElementById('detectionDetails');
+        
+        // Show modal with loading state
+        modal.show();
+        
+        // Fetch detection details
+        fetch(`/api/detection/${detectionId}`)
+            .then(response => response.json())
+            .then(data => {
+                detailsContainer.innerHTML = `
+                    <div class="row">
+                        <div class="col-md-6">
+                            <img src="${data.image_path}" class="img-fluid" alt="${data.object_type}">
+                        </div>
+                        <div class="col-md-6">
+                            <h5>${data.object_type}</h5>
+                            <p>
+                                <strong>Confidence:</strong> ${(data.confidence * 100).toFixed(2)}%<br>
+                                <strong>Time:</strong> ${new Date(data.timestamp).toLocaleString()}<br>
+                                <strong>ID:</strong> ${data.id}
+                            </p>
+                        </div>
+                    </div>
+                `;
+            })
+            .catch(error => {
+                detailsContainer.innerHTML = `<div class="alert alert-danger">Error loading detection details</div>`;
+            });
+    }
+</script>
+{% endblock %} 
